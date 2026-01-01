@@ -60,10 +60,11 @@ button {
   background: #fafafa;
   cursor: pointer;
   position: relative;
+  transition: transform 0.1s ease;
 }
 
 .day:hover {
-  background: #f0f0f0;
+  transform: scale(1.02);
 }
 
 .day-number {
@@ -78,8 +79,17 @@ button {
   outline: 2px solid #333;
 }
 
-.reminder-day {
-  background: rgba(255,80,80,0.18);
+/* === COLOR STATES === */
+.day.note-only {
+  background: rgba(80, 140, 255, 0.25); /* blue */
+}
+
+.day.reminder-only {
+  background: rgba(255, 80, 80, 0.25); /* red */
+}
+
+.day.mixed {
+  background: rgba(80, 180, 120, 0.30); /* green */
 }
 
 .badge {
@@ -120,11 +130,6 @@ button {
   background: rgba(255,80,80,0.2);
 }
 
-.note-type {
-  font-size: 12px;
-  font-weight: bold;
-}
-
 .modal-content input,
 .modal-content textarea,
 .modal-content select {
@@ -157,18 +162,14 @@ button {
 <div class="modal" id="modal">
   <div class="modal-content">
     <h3 id="modalDate"></h3>
-
     <div id="noteList"></div>
-
     <hr>
-
     <input id="title" placeholder="Title">
     <textarea id="content" placeholder="Details"></textarea>
     <select id="type">
       <option value="note">📝 Note</option>
       <option value="reminder">🔔 Reminder</option>
     </select>
-
     <button onclick="saveNote()">Add</button>
     <button onclick="closeModal()">Close</button>
   </div>
@@ -222,11 +223,17 @@ function renderCalendar() {
     cell.innerHTML = `<div class="day-number">${d}</div>`;
 
     const dayNotes = notes.filter(n => n.date === dateStr);
-    if (dayNotes.length) {
-      if (dayNotes.some(n => n.type === "reminder")) {
-        cell.classList.add("reminder-day");
-        cell.innerHTML += `<div class="badge">🔔</div>`;
-      }
+    const hasNote = dayNotes.some(n => n.type === "note");
+    const hasReminder = dayNotes.some(n => n.type === "reminder");
+
+    if (hasNote && hasReminder) {
+      cell.classList.add("mixed");
+      cell.innerHTML += `<div class="badge">🔔</div>`;
+    } else if (hasReminder) {
+      cell.classList.add("reminder-only");
+      cell.innerHTML += `<div class="badge">🔔</div>`;
+    } else if (hasNote) {
+      cell.classList.add("note-only");
     }
 
     if (dateStr === today()) cell.classList.add("today");
@@ -263,8 +270,7 @@ function openModal(date) {
       const div = document.createElement("div");
       div.className = "note-item " + (n.type === "reminder" ? "reminder" : "");
       div.innerHTML = `
-        <div class="note-type">${n.type === "reminder" ? "🔔 REMINDER" : "📝 NOTE"}</div>
-        <strong>${n.title}</strong>
+        <strong>${n.type === "reminder" ? "🔔" : "📝"} ${n.title}</strong>
         <div>${n.content}</div>
       `;
       noteList.appendChild(div);
