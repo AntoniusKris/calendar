@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Calendar</title>
+
+<style>
+body {
+  font-family: system-ui, Arial, sans-serif;
+  background: #f5f6fa;
+  padding: 20px;
+}
+
+.calendar-container {
+  max-width: 900px;
+  margin: auto;
+  background: white;
+  padding: 15px;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+button {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  background: #333;
+  color: white;
+}
+
+.weekdays, .days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.weekdays div {
+  text-align: center;
+  padding: 8px 0;
+  font-weight: bold;
+  background: #eee;
+  border-radius: 6px;
+}
+
+.weekdays .sunday {
+  color: #d40000;
+}
+
+.day {
+  min-height: 110px;
+  padding: 6px;
+  border-radius: 8px;
+  margin: 4px;
+  background: #fafafa;
+  cursor: pointer;
+  position: relative;
+}
+
+.day:hover {
+  background: #f0f0f0;
+}
+
+.day-number {
+  font-weight: bold;
+}
+
+.sunday-day .day-number {
+  color: #d40000;
+}
+
+.today {
+  outline: 2px solid #333;
+}
+
+.reminder-day {
+  background: rgba(255,80,80,0.18);
+}
+
+.badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 18px;
+}
+
+.empty {
+  visibility: hidden;
+}
+
+/* MODAL */
+.modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+}
+
+.modal-content {
+  background: white;
+  max-width: 450px;
+  padding: 15px;
+  border-radius: 10px;
+  margin: 8% auto;
+}
+
+.note-item {
+  padding: 8px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  background: #f2f2f2;
+}
+
+.note-item.reminder {
+  background: rgba(255,80,80,0.2);
+}
+
+.note-type {
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.modal-content input,
+.modal-content textarea,
+.modal-content select {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 6px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="calendar-container">
+  <div class="header">
+    <button onclick="prevMonth()">◀</button>
+    <h2 id="monthYear"></h2>
+    <button onclick="nextMonth()">▶</button>
+  </div>
+
+  <div class="weekdays">
+    <div>Mon</div><div>Tue</div><div>Wed</div>
+    <div>Thu</div><div>Fri</div><div>Sat</div>
+    <div class="sunday">Sun</div>
+  </div>
+
+  <div class="days" id="calendar"></div>
+</div>
+
+<!-- MODAL -->
+<div class="modal" id="modal">
+  <div class="modal-content">
+    <h3 id="modalDate"></h3>
+
+    <div id="noteList"></div>
+
+    <hr>
+
+    <input id="title" placeholder="Title">
+    <textarea id="content" placeholder="Details"></textarea>
+    <select id="type">
+      <option value="note">📝 Note</option>
+      <option value="reminder">🔔 Reminder</option>
+    </select>
+
+    <button onclick="saveNote()">Add</button>
+    <button onclick="closeModal()">Close</button>
+  </div>
+</div>
+
+<script>
+const API = "https://script.google.com/macros/s/AKfycbxTgbSRaSlKsoA5_KUfMwq8_L84DlE3BAwFfy6rhjgZSwRDIYiksWWKVpbJkbkSIReQ/exec";
+
+let notes = [];
+let current = new Date();
+let selectedDate = "";
+
+fetchData();
+
+function fetchData() {
+  fetch(API + "?action=get")
+    .then(r => r.json())
+    .then(d => {
+      notes = d;
+      renderCalendar();
+    });
+}
+
+function renderCalendar() {
+  const cal = document.getElementById("calendar");
+  cal.innerHTML = "";
+
+  const year = current.getFullYear();
+  const month = current.getMonth();
+
+  monthYear.innerText =
+    current.toLocaleString("en-US", { month: "long", year: "numeric" });
+
+  const firstDay = new Date(year, month, 1);
+  const start = (firstDay.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  for (let i = 0; i < start; i++) {
+    cal.appendChild(document.createElement("div")).className = "day empty";
+  }
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${year}-${String(month+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+    const cell = document.createElement("div");
+    cell.className = "day";
+    cell.onclick = () => openModal(dateStr);
+
+    const weekday = (start + d - 1) % 7;
+    if (weekday === 6) cell.classList.add("sunday-day");
+
+    cell.innerHTML = `<div class="day-number">${d}</div>`;
+
+    const dayNotes = notes.filter(n => n.date === dateStr);
+    if (dayNotes.length) {
+      if (dayNotes.some(n => n.type === "reminder")) {
+        cell.classList.add("reminder-day");
+        cell.innerHTML += `<div class="badge">🔔</div>`;
+      }
+    }
+
+    if (dateStr === today()) cell.classList.add("today");
+    cal.appendChild(cell);
+  }
+}
+
+function today() {
+  const t = new Date();
+  return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;
+}
+
+function prevMonth() {
+  current.setMonth(current.getMonth() - 1);
+  renderCalendar();
+}
+
+function nextMonth() {
+  current.setMonth(current.getMonth() + 1);
+  renderCalendar();
+}
+
+function openModal(date) {
+  selectedDate = date;
+  modalDate.innerText = date;
+  noteList.innerHTML = "";
+
+  const dayNotes = notes.filter(n => n.date === date);
+
+  if (!dayNotes.length) {
+    noteList.innerHTML = "<em>No notes for this day</em>";
+  } else {
+    dayNotes.forEach(n => {
+      const div = document.createElement("div");
+      div.className = "note-item " + (n.type === "reminder" ? "reminder" : "");
+      div.innerHTML = `
+        <div class="note-type">${n.type === "reminder" ? "🔔 REMINDER" : "📝 NOTE"}</div>
+        <strong>${n.title}</strong>
+        <div>${n.content}</div>
+      `;
+      noteList.appendChild(div);
+    });
+  }
+
+  modal.style.display = "block";
+}
+
+function closeModal() {
+  modal.style.display = "none";
+}
+
+function saveNote() {
+  fetch(API, {
+    method: "POST",
+    body: JSON.stringify({
+      action: "add",
+      date: selectedDate,
+      title: title.value,
+      content: content.value,
+      type: type.value
+    })
+  }).then(() => {
+    title.value = "";
+    content.value = "";
+    closeModal();
+    fetchData();
+  });
+}
+</script>
+
+</body>
+</html>
